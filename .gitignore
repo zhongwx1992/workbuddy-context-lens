@@ -1,0 +1,7 @@
+.DS_Store
+__pycache__/
+*.pyc
+# 本地生成的报告含会话内容,禁止提交
+wb-context-report.html
+report.html
+*-report.html

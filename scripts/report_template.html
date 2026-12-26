@@ -1,0 +1,937 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WorkBuddy Context Lens · 上下文与用量洞察</title>
+<style>
+  :root{
+    --bg:#0a1020; --panel:#111a2e; --panel2:#16233d; --line:#22304d;
+    --text:#e8eefb; --muted:#8ea3c4; --accent:#5b8cff; --danger:#f87171;
+    --c-sys:#818cf8; --c-conv:#22d3ee; --c-tools:#f59e0b; --c-mcp:#34d399; --c-skills:#f472b6;
+    --t-hit:#38bdf8; --t-miss:#6366f1; --t-think:#c084fc; --t-ans:#34d399;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",Roboto,"Helvetica Neue",sans-serif}
+  body{padding-bottom:60px}
+  .wrap{max-width:1280px;margin:0 auto;padding:0 20px}
+  header.topbar{border-bottom:1px solid var(--line);padding:16px 0;margin-bottom:18px;background:linear-gradient(180deg,rgba(91,140,255,.08),transparent)}
+  .topbar .wrap{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+  .brand h1{font-size:18px;margin:0;letter-spacing:.3px;display:flex;align-items:center;gap:8px}
+  .brand h1 .dot{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent)}
+  .brand .sub{color:var(--muted);font-size:12px;margin-top:2px}
+  .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:2px}
+  .seg button{background:transparent;color:var(--muted);border:0;padding:5px 10px;border-radius:6px;cursor:pointer;font-size:12px}
+  .seg button.active{background:var(--accent);color:#fff}
+  .gen-time{color:var(--muted);font-size:12px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0}
+  .panel h3{font-size:13px;font-weight:600;margin:0 0 10px;color:#cfe0ff;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .panel h3 .hint{font-weight:400;font-size:11px;color:var(--muted)}
+  .kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:12px}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .kpi .v{font-size:22px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+  .kpi .k{font-size:11px;color:var(--muted);margin-top:3px}
+  .kpi .s{font-size:11px;color:#a9bcd8;margin-top:4px}
+  .grid2{display:grid;grid-template-columns:1.35fr 1fr;gap:12px;margin-bottom:12px}
+  .grid3{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:12px;margin-bottom:12px}
+  .grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:12px}
+  @media(max-width:1100px){.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media(max-width:640px){.grid4{grid-template-columns:1fr}}
+  .grid4 .crow .nm{width:72px}
+  .grid4 .crow .val{width:104px;font-size:10.5px}
+  .tstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px 6px;margin-bottom:10px}
+  .tstats .v{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tstats .k{font-size:10px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tbars{display:flex;align-items:flex-end;gap:2px;height:44px;border-bottom:1px solid rgba(255,255,255,.08)}
+  .tbar{flex:1 1 0;min-width:2px;background:linear-gradient(180deg,#6d8bff,#3b5bdb);border-radius:2px 2px 0 0}
+  .tbar:hover{filter:brightness(1.3)}
+  .tfoot{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-top:3px}
+  .ctime{display:flex;justify-content:space-between;gap:8px;font-size:10.5px;color:#a9bcd8;font-variant-numeric:tabular-nums}
+  .ctime span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  @media(max-width:1000px){.kpis{grid-template-columns:repeat(3,1fr)}.grid2,.grid3{grid-template-columns:1fr}}
+  @media(max-width:640px){.kpis{grid-template-columns:repeat(2,1fr)}}
+
+  /* daily bars */
+  .bars{display:flex;align-items:flex-end;gap:3px;height:170px;padding-top:6px}
+  .bcol{flex:1 1 0;min-width:3px;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;height:100%;cursor:default;position:relative}
+  .bstack{display:flex;flex-direction:column-reverse;justify-content:flex-start;width:100%;border-radius:3px 3px 0 0;overflow:hidden;min-height:1px}
+  .bstack>div{width:100%}
+  .bcol:hover .bstack{filter:brightness(1.25)}
+  .blabels{display:flex;gap:3px;margin-top:4px}
+  .blabels div{flex:1 1 0;font-size:10px;color:var(--muted);text-align:center;overflow:visible;white-space:nowrap}
+  .legend{display:flex;flex-wrap:wrap;gap:10px 14px;margin-top:10px;font-size:12px;color:#c4d3ec}
+  .legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+  .legend b{font-variant-numeric:tabular-nums;font-weight:600}
+
+  /* heatmap */
+  .hm{display:flex;gap:4px;align-items:flex-start;overflow-x:auto;padding-bottom:2px}
+  .hm-col{display:flex;flex-direction:column;gap:4px}
+  .hm-cell{width:14px;height:14px;border-radius:3px;background:rgba(255,255,255,.045)}
+  .hm-cell.future{background:transparent}
+  .hm-scale{display:flex;align-items:center;gap:4px;margin-top:8px;font-size:11px;color:var(--muted);justify-content:flex-end}
+  .hm-scale i{width:11px;height:11px;border-radius:2px;display:inline-block}
+
+  /* composition overview */
+  .stackbar{display:flex;height:26px;border-radius:7px;overflow:hidden;background:rgba(255,255,255,.04)}
+  .stackbar>div{height:100%;min-width:0}
+  .clist{margin-top:10px;display:flex;flex-direction:column;gap:5px}
+  .crow{display:flex;align-items:center;gap:8px;font-size:12px}
+  .crow i{width:9px;height:9px;border-radius:2px;flex:none}
+  .crow .nm{width:96px;color:#c4d3ec}
+  .crow .bar{flex:1;height:6px;background:rgba(255,255,255,.05);border-radius:3px;overflow:hidden}
+  .crow .bar>span{display:block;height:100%;border-radius:3px}
+  .crow .val{width:118px;text-align:right;font-variant-numeric:tabular-nums;color:#dbe6fa;font-size:11px}
+
+  /* simple bar list */
+  .blist{display:flex;flex-direction:column;gap:7px}
+  .brow{display:grid;grid-template-columns:112px 1fr 64px;gap:8px;align-items:center;font-size:12px}
+  .brow .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#c4d3ec}
+  .brow .bar{height:7px;border-radius:4px;background:rgba(255,255,255,.05);overflow:hidden}
+  .brow .bar>span{display:block;height:100%;background:var(--accent);border-radius:4px}
+  .brow .val{text-align:right;color:#dbe6fa;font-variant-numeric:tabular-nums}
+
+  /* session cards */
+  .sec-head{display:flex;align-items:center;gap:12px;margin:20px 0 10px;flex-wrap:wrap}
+  .sec-head h2{font-size:15px;margin:0;flex:none}
+  .sec-head input[type=search]{flex:1;min-width:160px;max-width:340px;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 10px;font-size:12px;outline:none}
+  .sec-head input:focus{border-color:var(--accent)}
+  .sec-head select{background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 8px;font-size:12px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px 14px;cursor:pointer;transition:border-color .15s,transform .15s;display:flex;flex-direction:column;gap:8px}
+  .card:hover{border-color:var(--accent);transform:translateY(-1px)}
+  .card .ct{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+  .card .title{font-size:13px;font-weight:600;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .chip{display:inline-flex;align-items:center;font-size:10px;padding:1px 7px;border-radius:99px;background:rgba(91,140,255,.15);color:#a8c1ff;white-space:nowrap;border:1px solid rgba(91,140,255,.25)}
+  .card .cwd{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .card .mid{display:flex;gap:12px;align-items:center}
+  .donut{width:52px;height:52px;border-radius:50%;flex:none;position:relative;background:rgba(255,255,255,.05)}
+  .donut::after{content:"";position:absolute;inset:9px;border-radius:50%;background:var(--panel)}
+  .donut.empty::after{inset:0;background:rgba(255,255,255,.05)}
+  .card .ms{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;font-size:11px;color:var(--muted)}
+  .card .ms b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+  .ctxbar{height:5px;border-radius:3px;background:rgba(255,255,255,.06);overflow:hidden}
+  .ctxbar>span{display:block;height:100%;background:linear-gradient(90deg,#5b8cff,#22d3ee);border-radius:3px}
+  .card .cfoot{font-size:10.5px;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
+  .empty{color:var(--muted);font-size:12px;padding:14px 0}
+
+  /* detail */
+  #detail{display:none}
+  #detail.show{display:block}
+  .backbtn{background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:12px;margin-bottom:12px}
+  .backbtn:hover{border-color:var(--accent)}
+  .dhead{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;justify-content:space-between;margin-bottom:12px}
+  .dhead h2{margin:0;font-size:18px}
+  .dhead .meta{color:var(--muted);font-size:12px;margin-top:4px;word-break:break-all}
+  .dkpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:12px}
+  @media(max-width:1000px){.dkpis{grid-template-columns:repeat(3,1fr)}}
+  .dkpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .dkpi .v{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+  .dkpi .k{font-size:11px;color:var(--muted);margin-top:2px}
+  .ctxwrap{position:relative}
+  .ctxfull{display:flex;height:30px;border-radius:8px;overflow:hidden;background:rgba(255,255,255,.045);border:1px solid var(--line)}
+  .ctxfull>div{height:100%;min-width:0}
+  .ctxfull .free{background:rgba(255,255,255,.035)}
+  .ctx-title{display:flex;justify-content:space-between;font-size:12px;color:#c4d3ec;margin-bottom:6px;gap:10px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+
+  /* timeline */
+  .tl-wrap{display:flex;gap:12px;align-items:flex-start}
+  .tl-chart{flex:1;min-width:0;overflow-x:auto;overflow-y:hidden}
+  .tl-insp{width:290px;flex:none;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font-size:12px;position:sticky;top:12px}
+  @media(max-width:900px){.tl-wrap{flex-direction:column}.tl-insp{width:100%;position:static}}
+  .tl-insp .ititle{font-weight:600;margin-bottom:6px;color:#dbe6fa;display:flex;justify-content:space-between;gap:8px}
+  .tl-insp .badge{font-size:10px;padding:1px 6px;border-radius:99px;background:rgba(91,140,255,.18);color:#a8c1ff}
+  .tl-insp .badge.err{background:rgba(248,113,113,.18);color:#fca5a5}
+  .kv{display:grid;grid-template-columns:86px 1fr;gap:3px 8px;font-size:11.5px}
+  .kv .k{color:var(--muted)}
+  .kv .v{font-variant-numeric:tabular-nums;word-break:break-word}
+  .tl-insp .desc{margin-top:7px;padding-top:7px;border-top:1px dashed var(--line);color:#c4d3ec;word-break:break-word;line-height:1.5;max-height:96px;overflow:auto;font-size:11.5px}
+  svg .tl-hit{cursor:pointer}
+  svg .tl-bar{transition:opacity .1s}
+  svg .tl-hit:hover+.tl-hover,.tl-bar.sel{opacity:1}
+
+  /* tables */
+  table.steps{width:100%;border-collapse:collapse;font-size:11.5px;font-variant-numeric:tabular-nums}
+  table.steps th{text-align:left;color:var(--muted);font-weight:500;padding:6px 6px;border-bottom:1px solid var(--line);white-space:nowrap;position:sticky;top:0;background:var(--panel)}
+  table.steps td{padding:5px 6px;border-bottom:1px solid rgba(255,255,255,.04);vertical-align:top}
+  table.steps tr.row{cursor:pointer}
+  table.steps tr.row:hover{background:rgba(91,140,255,.07)}
+  table.steps tr.row.sel{background:rgba(91,140,255,.13)}
+  table.steps td.det{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#c4d3ec}
+  .tblwrap{max-height:420px;overflow:auto;margin-top:2px}
+  .num{text-align:right}
+  .err-txt{color:var(--danger)}
+  .ok-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#34d399}
+  .err-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--danger)}
+
+  /* files & commands */
+  .flist{display:flex;flex-direction:column;gap:4px;max-height:230px;overflow:auto;font-size:11.5px}
+  .frow{display:flex;gap:8px;align-items:center}
+  .frow .tag{flex:none;font-size:10px;padding:0 5px;border-radius:4px;background:rgba(255,255,255,.07);color:#c4d3ec;min-width:54px;text-align:center}
+  .frow .p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#c4d3ec;flex:1}
+  .frow .c{color:var(--muted);font-variant-numeric:tabular-nums}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chips .tag2{font-size:11px;background:rgba(244,114,182,.14);border:1px solid rgba(244,114,182,.3);color:#f9a8d4;border-radius:99px;padding:2px 9px}
+  .sec-title{font-size:12px;color:var(--muted);margin:10px 0 6px;font-weight:600}
+  .sec-title:first-child{margin-top:0}
+  #tip{position:fixed;z-index:99;pointer-events:none;background:#0d1730;border:1px solid #2d4066;border-radius:8px;padding:8px 10px;font-size:11.5px;color:#e8eefb;box-shadow:0 8px 24px rgba(0,0,0,.45);display:none;max-width:320px;line-height:1.55;white-space:pre-line}
+  #tip b{color:#fff}
+  footer.note{color:var(--muted);font-size:11.5px;margin-top:26px;line-height:1.7;border-top:1px solid var(--line);padding-top:12px}
+  footer.note b{color:#c4d3ec}
+  .warnbox{background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.25);color:#fcd34d;border-radius:8px;padding:8px 12px;font-size:12px;margin-bottom:12px;display:none}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap">
+    <div class="brand">
+      <h1><span class="dot"></span>WorkBuddy Context Lens</h1>
+      <div class="sub">本机会话上下文组成 / 逐步骤用量 / 成本洞察 · 离线单文件 · 只读日志</div>
+    </div>
+    <div class="controls">
+      <div class="seg" id="rangeSeg">
+        <button data-r="today">今天</button>
+        <button data-r="7d">近7天</button>
+        <button data-r="30d" class="active">近30天</button>
+        <button data-r="all">全部</button>
+      </div>
+      <span id="liveBadge" class="chip" style="display:none;background:rgba(52,211,153,.15);border-color:rgba(52,211,153,.35);color:#6ee7b7">● 实时 · 每次刷新重新解析</span>
+      <button id="reloadBtn" style="background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 10px;cursor:pointer;font-size:12px" title="重新统计并刷新页面">↻ 重新统计</button>
+      <div class="gen-time" id="genTime"></div>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="warnbox" id="warnbox"></div>
+
+  <!-- ================= OVERVIEW ================= -->
+  <section id="overview">
+    <div class="kpis" id="kpis"></div>
+
+    <div class="grid2">
+      <div class="panel">
+        <h3>每日用量 <span class="hint">计费输入（缓存命中 / 未命中）+ 输出，按步骤发生时间归日</span></h3>
+        <div id="dailyBars"></div>
+        <div class="legend" id="dailyLegend"></div>
+      </div>
+      <div class="panel">
+        <h3>活跃热力图 <span class="hint">近 8 周 · 每日计费 Token</span></h3>
+        <div id="heatmap"></div>
+        <div class="hm-scale" id="hmScale"></div>
+      </div>
+    </div>
+
+    <div class="grid4">
+      <div class="panel" id="timePanel"></div>
+      <div class="panel">
+        <h3>上下文组成 <span class="hint">各会话最新快照汇总</span></h3>
+        <div id="compOverview"></div>
+      </div>
+      <div class="panel">
+        <h3>模型分布 <span class="hint">按计费 Token</span></h3>
+        <div id="models"></div>
+      </div>
+      <div class="panel">
+        <h3>工具调用 Top <span class="hint">按次数</span></h3>
+        <div id="toolsTop"></div>
+      </div>
+    </div>
+
+    <div class="sec-head">
+      <h2>会话 <span id="cardCount" style="font-weight:400;color:var(--muted);font-size:12px"></span></h2>
+      <input type="search" id="search" placeholder="搜索标题 / 目录 / 模型 / 会话 ID">
+      <select id="sortSel">
+        <option value="updated">按最近活跃</option>
+        <option value="tokens">按 Token</option>
+        <option value="credit">按积分</option>
+        <option value="ctx">按上下文占用</option>
+      </select>
+    </div>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <!-- ================= DETAIL ================= -->
+  <section id="detail"></section>
+
+  <footer class="note">
+    <b>数据来源：</b>只读解析本机 <code>~/.workbuddy/projects/**/*.jsonl</code> 与 <code>workbuddy.db</code>（sessions / session_usage），页面与数据全部内嵌，不联网、不上传。<br>
+    <b>口径：</b>Token 取自每次模型调用的 <code>rawUsage</code>（prompt / completion / reasoning / 缓存命中）；“积分”取自 <code>rawUsage.credit</code>；上下文组成取自官方的 <code>context-usage</code> 记录（systemPrompt / conversation / tools / mcp / skills）。缓存命中率 = 命中输入 / 计费输入。<br>
+    <b>局限：</b>旧会话若未记录 rawUsage 则不计入用量；上下文时间线上的“疑似压缩”由上下文骤降推断，非官方事件；无法还原每次请求的真实提示词全文，因此没有内容级 Context Browser；多 Agent 协作视图不适用。
+  </footer>
+</div>
+
+<div id="tip"></div>
+
+<script>
+const LIVE = __LIVE__;
+const DATA = __DATA__;
+const CATS = [
+  ['systemPrompt','系统提示词','--c-sys'],
+  ['conversation','对话 / 工具调用与结果','--c-conv'],
+  ['tools','工具定义','--c-tools'],
+  ['mcp','MCP','--c-mcp'],
+  ['skills','技能注入','--c-skills'],
+];
+const CAT_COLOR = {systemPrompt:'#818cf8', conversation:'#22d3ee', tools:'#f59e0b', mcp:'#34d399', skills:'#f472b6'};
+const TOK = {hit:'#38bdf8', miss:'#6366f1', think:'#c084fc', ans:'#34d399'};
+const DAY = 86400000;
+let RANGE = '30d';
+const el = id => document.getElementById(id);
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- format ---------- */
+function fmtK(n){ n = n||0; if(n>=1e6) return (n/1e6).toFixed(2)+'M'; if(n>=1e4) return (n/1e3).toFixed(1)+'k'; return Math.round(n).toLocaleString(); }
+function fmtInt(n){ return Math.round(n||0).toLocaleString(); }
+function fmtPct(x){ return ((x||0)*100).toFixed(1)+'%'; }
+function fmtCredit(c){ c=c||0; return (c>=100? Math.round(c) : c.toFixed(2)); }
+function pad(n){ return String(n).padStart(2,'0'); }
+function dstr(d){ return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+function fmtDate(ts){ if(!ts) return '-'; const d=new Date(ts); return pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+function fmtTime(ts){ if(!ts) return '-'; const d=new Date(ts); return pad(d.getMonth()+1)+'-'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes()); }
+function fmtDur(ms){ ms=ms||0; return ms>=60000 ? (ms/60000).toFixed(1)+'m' : ms>=1000 ? (ms/1000).toFixed(1)+'s' : Math.round(ms)+'ms'; }
+function fmtSpan(ms){
+  ms = Math.max(0, ms||0);
+  if(ms < 60000) return Math.round(ms/1000)+'秒';
+  if(ms < 3600000) return Math.floor(ms/60000)+'分';
+  if(ms < 86400000){ const h=Math.floor(ms/3600000), m=Math.round((ms%3600000)/60000); return h+'小时'+(m?m+'分':''); }
+  const d=Math.floor(ms/86400000), h=Math.round((ms%86400000)/3600000);
+  return d+'天'+(h?h+'小时':'');
+}
+function fmtRange(a,b){
+  if(!a) return '无使用记录';
+  const da=new Date(a), db=new Date(b||a);
+  const hm = d => pad(d.getHours())+':'+pad(d.getMinutes());
+  const md = d => pad(d.getMonth()+1)+'-'+pad(d.getDate());
+  return (dstr(da)===dstr(db)) ? (md(da)+' '+hm(da)+' → '+hm(db)) : (md(da)+' '+hm(da)+' → '+md(db)+' '+hm(db));
+}
+function baseName(p){ if(!p) return ''; const parts=String(p).replace(/\/+$/,'').split('/'); return parts[parts.length-1]||p; }
+
+/* ---------- tooltip ---------- */
+const tipEl = el('tip');
+function showTip(html, ev){
+  tipEl.innerHTML = html; tipEl.style.display='block';
+  const w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+  let x = ev.clientX + 14, y = ev.clientY + 14;
+  if(x + w > innerWidth - 8) x = ev.clientX - w - 14;
+  if(y + h > innerHeight - 8) y = ev.clientY - h - 14;
+  tipEl.style.left = Math.max(6,x)+'px'; tipEl.style.top = Math.max(6,y)+'px';
+}
+function hideTip(){ tipEl.style.display='none'; }
+
+/* ---------- per-session stats ---------- */
+function sessStats(s){
+  const st = {prompt:0, comp:0, think:0, hit:0, credit:0, tools:0, errs:0, dur:0,
+              toolMs:0, firstTs:0, lastTs:0,
+              toolCnt:{}, skills:{}, models:{}, files:{}, progs:{}, answers:0, steps:s.steps.length};
+  for(const x of s.steps){
+    st.prompt += x.prompt||0; st.comp += x.comp||0; st.think += x.think||0;
+    st.hit += x.hit||0; st.credit += x.credit||0; st.dur += x.dur||0; st.toolMs += x.tdur||0;
+    if(x.ts){ if(!st.firstTs || x.ts<st.firstTs) st.firstTs=x.ts; if(x.ts>st.lastTs) st.lastTs=x.ts; }
+    const m = x.model || '未知';
+    st.models[m] = (st.models[m]||0) + (x.prompt||0) + (x.comp||0);
+    if(x.kind==='tool'){
+      st.tools++; st.toolCnt[x.tool] = (st.toolCnt[x.tool]||0)+1;
+      if(x.ok===false) st.errs++;
+      if(x.tool==='Skill' && x.detail) st.skills[x.detail] = (st.skills[x.detail]||0)+1;
+      if(x.tool==='Bash' && x.prog) st.progs[x.prog] = (st.progs[x.prog]||0)+1;
+    } else st.answers++;
+  }
+  if(!st.firstTs){ st.firstTs = s.created||0; st.lastTs = s.updated||0; }
+  st.tokens = st.prompt + st.comp;
+  st.hitRate = st.prompt ? st.hit/st.prompt : 0;
+  for(const f of (s.files||[])){
+    const key = f.path; const e = st.files[key] || (st.files[key]={read:0,edit:0,other:0});
+    if(f.kind==='Read' || f.kind==='ViewImage') e.read++; else if(f.kind==='Edit' || f.kind==='Write') e.edit++; else e.other++;
+  }
+  st.latestCtx = (s.ctx && s.ctx.length) ? s.ctx[s.ctx.length-1] : null;
+  st.ctxTotal = st.latestCtx ? (st.latestCtx.systemPrompt+st.latestCtx.conversation+st.latestCtx.tools+st.latestCtx.mcp+st.latestCtx.skills) : (s.used||0);
+  st.ctxUsed = st.latestCtx ? st.latestCtx.total : (s.used||0);
+  return st;
+}
+const S = (DATA.sessions||[]).map(s => { const o = Object.assign({}, s); o._st = sessStats(s); return o; });
+
+/* ---------- range ---------- */
+function cutoff(r){
+  const d = new Date(); d.setHours(0,0,0,0);
+  if(r==='today') return d.getTime();
+  if(r==='7d') return d.getTime() - 6*DAY;
+  if(r==='30d') return d.getTime() - 29*DAY;
+  return 0;
+}
+const inRange = s => (s.updated||0) >= cutoff(RANGE);
+const rangeSessions = () => S.filter(inRange);
+
+/* ---------- KPI ---------- */
+function renderKPIs(){
+  const list = rangeSessions();
+  let tokens=0, prompt=0, hit=0, credit=0, tools=0, errs=0, steps=0, turns=0;
+  const days = new Set();
+  for(const s of list){
+    const t=s._st; tokens+=t.tokens; prompt+=t.prompt; hit+=t.hit; credit+=t.credit; tools+=t.tools; errs+=t.errs; steps+=s.steps.length; turns+=s.turns||0;
+    if(s.updated) days.add(dstr(new Date(s.updated)));
+  }
+  const k = [
+    ['会话数', fmtInt(list.length), `有记录的活跃日 ${days.size} 天`],
+    ['计费 Token', fmtK(tokens), `输入 ${fmtK(prompt)} · 输出 ${fmtK(tokens-prompt)}`],
+    ['缓存命中率', prompt? fmtPct(hit/prompt):'-', `命中 ${fmtK(hit)} / 输入 ${fmtK(prompt)}`],
+    ['积分消耗', fmtCredit(credit), `按 rawUsage.credit 累计`],
+    ['模型步数', fmtInt(steps), `用户轮次 ${fmtInt(turns)} · 调用 ${fmtInt(tools)}`],
+    ['工具调用', fmtInt(tools), errs? `<span style="color:var(--danger)">失败 ${errs} 次</span>` : '无失败记录'],
+  ];
+  el('kpis').innerHTML = k.map(x=>`<div class="kpi"><div class="v">${x[1]}</div><div class="k">${x[0]}</div><div class="s">${x[2]}</div></div>`).join('');
+}
+
+/* ---------- daily bars ---------- */
+function renderDaily(){
+  const box = el('dailyBars'), legend = el('dailyLegend');
+  const list = rangeSessions();
+  const buckets = [];
+  const now = new Date(); now.setHours(0,0,0,0);
+  if(RANGE==='today'){
+    const b = []; for(let h=0;h<24;h++) b.push({label: h%3===0 ? (h+':00') : '', ts: now.getTime()+h*3600000, hit:0, miss:0, out:0, credit:0});
+    for(const s of list) for(const x of s.steps){ const h = new Date(x.ts).getHours(); const o=b[h]; o.hit+=x.hit||0; o.miss+=(x.prompt||0)-(x.hit||0); o.out+=x.comp||0; o.credit+=x.credit||0; }
+    buckets.push(...b);
+  } else {
+    let start;
+    if(RANGE==='7d') start = now.getTime() - 6*DAY;
+    else if(RANGE==='30d') start = now.getTime() - 29*DAY;
+    else {
+      let min = now.getTime();
+      for(const s of S) if(s.steps && s.steps.length && s.steps[0].ts) min = Math.min(min, s.steps[0].ts);
+      const d = new Date(min); d.setHours(0,0,0,0); start = d.getTime();
+      if((now-start)/DAY > 120) start = now.getTime() - 120*DAY;
+    }
+    const n = Math.round((now-start)/DAY)+1;
+    const map = {};
+    for(let i=0;i<n;i++){ const t=start+i*DAY; const key=dstr(new Date(t)); map[key]={label: (i===0 || i===n-1 || i%(n>20?5:1)===0) ? fmtDate(t) : '', ts:t, hit:0, miss:0, out:0, credit:0}; buckets.push(map[key]); }
+    for(const s of list) for(const x of s.steps){ const key=dstr(new Date(x.ts)); const o=map[key]; if(!o) continue; o.hit+=x.hit||0; o.miss+=(x.prompt||0)-(x.hit||0); o.out+=x.comp||0; o.credit+=x.credit||0; }
+  }
+  const max = Math.max(1, ...buckets.map(b=>b.hit+b.miss+b.out));
+  box.innerHTML = '<div class="bars">' + buckets.map(b=>{
+    const tot=b.hit+b.miss+b.out; const h = tot/max*100;
+    return `<div class="bcol" data-k="${esc(b.label)}" data-v="${tot}" data-hit="${b.hit}" data-miss="${b.miss}" data-out="${b.out}" data-cr="${b.credit}" data-ts="${b.ts}">
+      <div class="bstack" style="height:${Math.max(h, tot?1.5:0)}%">
+        <div style="height:${tot? b.hit/tot*100:0}%;background:${TOK.hit}"></div>
+        <div style="height:${tot? b.miss/tot*100:0}%;background:${TOK.miss}"></div>
+        <div style="height:${tot? b.out/tot*100:0}%;background:${TOK.ans}"></div>
+      </div></div>`;
+  }).join('') + '</div><div class="blabels">' + buckets.map(b=>`<div>${esc(b.label)}</div>`).join('') + '</div>';
+
+  box.querySelectorAll('.bcol').forEach(c=>{
+    c.addEventListener('mousemove', ev=>{
+      const tot=+c.dataset.v; if(!tot) return;
+      const d=new Date(+c.dataset.ts);
+      showTip(`<b>${dstr(d)}${RANGE==='today'? ' '+pad(d.getHours())+':00':''}</b>\nToken <b>${fmtInt(tot)}</b>\n缓存命中 ${fmtInt(+c.dataset.hit)} · 未命中 ${fmtInt(+c.dataset.miss)} · 输出 ${fmtInt(+c.dataset.out)}\n积分 ${fmtCredit(+c.dataset.cr)}`, ev);
+    });
+    c.addEventListener('mouseleave', hideTip);
+  });
+
+  let th=0, tm=0, to=0, tc=0;
+  for(const b of buckets){ th+=b.hit; tm+=b.miss; to+=b.out; tc+=b.credit; }
+  legend.innerHTML = [
+    ['缓存命中输入', TOK.hit, th], ['未命中输入', TOK.miss, tm], ['输出', TOK.ans, to],
+  ].map(x=>`<span><i style="background:${x[1]}"></i>${x[0]} <b>${fmtK(x[2])}</b></span>`).join('') +
+  `<span style="margin-left:auto;color:var(--muted)">区间合计积分 <b>${fmtCredit(tc)}</b></span>`;
+}
+
+/* ---------- heatmap ---------- */
+function renderHeatmap(){
+  const box = el('heatmap');
+  const map = {};
+  for(const s of S) for(const x of s.steps){ const k=dstr(new Date(x.ts)); map[k]=(map[k]||0)+(x.prompt||0)+(x.comp||0); }
+  const today = new Date(); today.setHours(0,0,0,0);
+  const dow = (today.getDay()+6)%7; // Mon=0
+  const monday = new Date(today.getTime() - dow*DAY);
+  const start = new Date(monday.getTime() - 7*7*DAY);
+  const cols = 8; let max=1; for(const k in map) max=Math.max(max,map[k]);
+  let html='';
+  for(let c=0;c<cols;c++){
+    html += '<div class="hm-col">';
+    for(let r=0;r<7;r++){
+      const t = new Date(start.getTime() + (c*7+r)*DAY);
+      const ts = t.getTime();
+      if(t > today){ html += '<div class="hm-cell future"></div>'; continue; }
+      const key = dstr(t), v = map[key]||0, a = v? (0.14 + 0.86*Math.min(1, Math.sqrt(v/max))) : 0;
+      html += `<div class="hm-cell" data-k="${key}" data-v="${v}" style="${v?`background:rgba(91,140,255,${a.toFixed(2)})`:'cursor:default'}"></div>`;
+    }
+    html += '</div>';
+  }
+  box.innerHTML = '<div class="hm">' + html + '</div>';
+  box.querySelectorAll('.hm-cell[data-v]').forEach(c=>{
+    if(!+c.dataset.v) return;
+    c.addEventListener('mousemove', ev=>showTip(`<b>${c.dataset.k}</b>\nToken <b>${fmtInt(+c.dataset.v)}</b>`, ev));
+    c.addEventListener('mouseleave', hideTip);
+  });
+  el('hmScale').innerHTML = '少 ' + [0, .12, .3, .5, .75, 1].map(a=>`<i style="background:${a?`rgba(91,140,255,${0.14+0.86*a})`:'rgba(255,255,255,.05)'}"></i>`).join('') + ' 多';
+}
+
+/* ---------- usage time panel ---------- */
+function renderTimePanel(){
+  const box = el('timePanel'); if(!box) return;
+  const cut = cutoff(RANGE);
+  let steps=0, first=0, last=0, modelMs=0, toolMs=0; const days=new Set(), dayMs={};
+  for(const s of S) for(const x of s.steps){
+    const t=x.ts||0; if(t<cut) continue;
+    steps++; if(!first||t<first) first=t; if(t>last) last=t;
+    modelMs += x.dur||0; toolMs += x.tdur||0;
+    const k=dstr(new Date(t)); days.add(k); dayMs[k]=(dayMs[k]||0)+(x.dur||0)+(x.tdur||0);
+  }
+  if(!steps){ box.innerHTML='<h3>使用时间</h3><div class="empty">所选范围内没有活动</div>'; return; }
+  const workMs = modelMs + toolMs;
+  const now = new Date(); now.setHours(0,0,0,0);
+  let start;
+  if(RANGE==='today') start = now.getTime();
+  else if(RANGE==='7d') start = now.getTime()-6*DAY;
+  else if(RANGE==='30d') start = now.getTime()-29*DAY;
+  else { const d = new Date(first); d.setHours(0,0,0,0); start = d.getTime(); if((now-start)/DAY > 60) start = now.getTime()-60*DAY; }
+  const dayList=[];
+  for(let t=start; t<=now.getTime(); t+=DAY){ const k=dstr(new Date(t)); dayList.push({k, ms: dayMs[k]||0}); }
+  const mx = Math.max(1, ...dayList.map(d=>d.ms));
+  const bars = dayList.map(d=>`<div class="tbar" data-k="${d.k}" data-m="${d.ms}" style="height:${Math.max(2, d.ms/mx*100).toFixed(1)}%"></div>`).join('');
+  box.innerHTML = `<h3>使用时间 <span class="hint">按步骤发生时间统计</span></h3>
+    <div class="tstats">
+      <div><div class="v">${days.size}</div><div class="k">活跃天数</div></div>
+      <div><div class="v">${fmtSpan(last-first)}</div><div class="k">使用跨度</div></div>
+      <div><div class="v">${fmtSpan(workMs)}</div><div class="k" title="模型调用耗时 + 工具执行耗时">实际耗时（模型+工具）</div></div>
+      <div><div class="v">${fmtSpan(modelMs)}</div><div class="k">模型调用耗时</div></div>
+      <div><div class="v">${fmtSpan(toolMs)}</div><div class="k">工具执行耗时</div></div>
+      <div><div class="v">${fmtSpan(workMs/days.size)}</div><div class="k">日均实际耗时</div></div>
+    </div>
+    <div class="tbars">${bars}</div>
+    <div class="tfoot"><span>${fmtTime(first)}</span><span>${fmtTime(last)}</span></div>`;
+  box.querySelectorAll('.tbar').forEach(b=>{
+    b.addEventListener('mousemove', ev=>showTip(`<b>${b.dataset.k}</b>\n实际耗时 ${fmtSpan(+b.dataset.m)}`, ev));
+    b.addEventListener('mouseleave', hideTip);
+  });
+}
+
+/* ---------- composition overview ---------- */
+function stackHTML(rec, denom){
+  const tot = CATS.reduce((a,[k])=>a+(rec[k]||0),0);
+  if(!tot) return '';
+  return CATS.map(([k])=>{
+    const v = rec[k]||0; if(!v) return '';
+    return `<div style="width:${(v/denom*100).toFixed(3)}%;background:${CAT_COLOR[k]}" data-k="${k}" data-v="${v}"></div>`;
+  }).join('');
+}
+function renderCompOverview(){
+  const box = el('compOverview');
+  const list = rangeSessions().filter(s=>s._st.latestCtx);
+  if(!list.length){ box.innerHTML='<div class="empty">所选范围内没有 context-usage 记录</div>'; return; }
+  const agg = {systemPrompt:0, conversation:0, tools:0, mcp:0, skills:0};
+  for(const s of list){ const c=s._st.latestCtx; for(const [k] of CATS) agg[k]+=c[k]||0; }
+  const tot = CATS.reduce((a,[k])=>a+agg[k],0)||1;
+  box.innerHTML = `<div class="stackbar">${stackHTML(agg, tot)}</div>
+    <div class="clist">${CATS.map(([k,name])=>{
+      const v=agg[k]||0;
+      return `<div class="crow"><i style="background:${CAT_COLOR[k]}"></i><span class="nm">${name}</span><span class="bar"><span style="width:${(v/tot*100).toFixed(1)}%;background:${CAT_COLOR[k]}"></span></span><span class="val">${fmtK(v)} · ${(v/tot*100).toFixed(1)}%</span></div>`;
+    }).join('')}</div>
+    <div style="color:var(--muted);font-size:11px;margin-top:8px">基于 ${list.length} 个有快照的会话，各取最后一次快照汇总</div>`;
+  box.querySelectorAll('.stackbar>div').forEach(d=>{
+    const [k,name]=CATS.find(([k])=>k===d.dataset.k)||[];
+    if(!name) return;
+    d.addEventListener('mousemove', ev=>showTip(`<b>${name}</b>\n${fmtInt(+d.dataset.v)} tokens · ${((+d.dataset.v)/tot*100).toFixed(1)}%`, ev));
+    d.addEventListener('mouseleave', hideTip);
+  });
+}
+
+/* ---------- model & tool overview ---------- */
+function renderModels(){
+  const agg = {};
+  for(const s of rangeSessions()) for(const x of s.steps){ const m=x.model||'未知'; agg[m]=(agg[m]||0)+(x.prompt||0)+(x.comp||0); }
+  renderBars(el('models'), Object.entries(agg).sort((a,b)=>b[1]-a[1]).slice(0,6), v=>fmtK(v));
+}
+function renderToolsTop(){
+  const agg = {};
+  for(const s of rangeSessions()){ const t=s._st.toolCnt; for(const k in t) agg[k]=(agg[k]||0)+t[k]; }
+  renderBars(el('toolsTop'), Object.entries(agg).sort((a,b)=>b[1]-a[1]).slice(0,8), v=>fmtInt(v));
+}
+function renderBars(box, entries, fmt){
+  if(!entries.length){ box.innerHTML='<div class="empty">暂无数据</div>'; return; }
+  const max = Math.max(1, ...entries.map(e=>e[1]));
+  box.innerHTML = '<div class="blist">'+entries.map(([nm,v])=>`<div class="brow"><span class="nm" title="${esc(nm)}">${esc(nm)}</span><span class="bar"><span style="width:${(v/max*100).toFixed(1)}%"></span></span><span class="val">${fmt(v)}</span></div>`).join('')+'</div>';
+}
+
+/* ---------- session cards ---------- */
+function donutBg(c){
+  const tot = CATS.reduce((a,[k])=>a+(c[k]||0),0);
+  if(!tot) return '';
+  let acc=0; const segs=[];
+  for(const [k] of CATS){ const v=c[k]||0; if(!v) continue; const a=acc/tot*100, b=(acc+v)/tot*100; segs.push(`${CAT_COLOR[k]} ${a.toFixed(2)}% ${b.toFixed(2)}%`); acc+=v; }
+  return `conic-gradient(${segs.join(',')})`;
+}
+let cardFilter = '', cardSort = 'updated';
+function renderCards(){
+  const box = el('cards');
+  let list = rangeSessions().slice();
+  const q = (el('search').value||'').trim().toLowerCase();
+  if(q) list = list.filter(s => (s.title+' '+s.cwd+' '+s.model+' '+s.id).toLowerCase().includes(q));
+  cardSort = el('sortSel').value;
+  if(cardSort==='tokens') list.sort((a,b)=>b._st.tokens-a._st.tokens);
+  else if(cardSort==='credit') list.sort((a,b)=>b._st.credit-a._st.credit);
+  else if(cardSort==='ctx') list.sort((a,b)=>(b._st.ctxUsed/(b.window||1))-(a._st.ctxUsed/(a.window||1)));
+  else list.sort((a,b)=>(b.updated||0)-(a.updated||0));
+
+  el('cardCount').textContent = `· ${list.length} 个`;
+  if(!list.length){ box.innerHTML='<div class="empty">没有匹配的会话</div>'; return; }
+  box.innerHTML = list.map(s=>{
+    const t=s._st, w=s.window||0, used=t.ctxUsed||0, pctv=w? Math.min(1, used/w):0;
+    const donut = t.latestCtx ? donutBg(t.latestCtx) : '';
+    return `<div class="card" data-id="${esc(s.id)}">
+      <div class="ct"><div class="title">${esc(s.title||'(未命名会话)')}</div><span class="chip">${esc(s.model||'未知模型')}</span></div>
+      <div class="cwd" title="${esc(s.cwd)}">${esc(s.cwd||'—')}</div>
+      <div class="ctime"><span title="首次 → 最后活跃">使用时间 ${fmtRange(t.firstTs, t.lastTs)}</span><span>${t.firstTs? fmtSpan(t.lastTs-t.firstTs):''}</span></div>
+      <div class="mid">
+        <div class="donut ${donut?'':'empty'}" style="${donut?`background:${donut}`:''}"></div>
+        <div class="ms">
+          <span>Token <b>${fmtK(t.tokens)}</b></span><span>积分 <b>${fmtCredit(t.credit)}</b></span>
+          <span>步数 <b>${fmtInt(s.steps.length)}</b></span><span>工具 <b>${fmtInt(t.tools)}${t.errs?` <span style="color:var(--danger)">/${t.errs}失败</span>`:''}</b></span>
+          <span>命中率 <b>${t.prompt?fmtPct(t.hitRate):'-'}</b></span><span>轮次 <b>${fmtInt(s.turns||0)}</b></span>
+        </div>
+      </div>
+      <div class="ctxbar"><span style="width:${(pctv*100).toFixed(1)}%"></span></div>
+      <div class="cfoot"><span>上下文 ${fmtK(used)}${w? ' / '+fmtK(w)+' ('+(used/w*100).toFixed(1)+'%)':''}</span><span>${fmtTime(s.updated)}</span></div>
+    </div>`;
+  }).join('');
+  box.querySelectorAll('.card').forEach(c=>{
+    c.addEventListener('click', ()=>openSession(c.dataset.id));
+  });
+}
+
+/* ---------- detail ---------- */
+let cur = null, selIdx = 0, tlMode = 'total';
+
+function openSession(id){
+  cur = S.find(s=>s.id===id); if(!cur) return;
+  selIdx = Math.max(0, cur.steps.length-1);
+  el('overview').style.display='none';
+  el('detail').classList.add('show');
+  renderDetail();
+  window.scrollTo(0,0);
+}
+function backOverview(){
+  el('detail').classList.remove('show');
+  el('overview').style.display='';
+  cur = null;
+}
+function renderDetail(){
+  const s = cur, t = s._st;
+  const d = el('detail');
+  d.innerHTML = `
+    <button class="backbtn" id="backBtn">← 返回总览</button>
+    <div class="dhead">
+      <div>
+        <h2>${esc(s.title||'(未命名会话)')}</h2>
+        <div class="meta">${esc(s.cwd||'—')} · ${esc(s.id)} · 创建 ${fmtTime(s.created)} · 最后活跃 ${fmtTime(s.updated)}</div>
+        <div class="meta">使用时间：${t.firstTs? fmtRange(t.firstTs,t.lastTs)+'（'+fmtSpan(t.lastTs-t.firstTs)+'）' : '无使用记录'} · 模型调用耗时 ${fmtSpan(t.dur)} · 工具执行耗时 ${fmtSpan(t.toolMs)}</div>
+      </div>
+      <span class="chip">${esc(s.model||'未知模型')}</span>
+    </div>
+    <div class="dkpis">
+      <div class="dkpi"><div class="v">${fmtInt(s.turns||0)}</div><div class="k">用户轮次</div></div>
+      <div class="dkpi"><div class="v">${fmtInt(s.steps.length)}</div><div class="k">模型步数</div></div>
+      <div class="dkpi"><div class="v">${fmtInt(t.tools)}</div><div class="k">工具调用${t.errs?` · <span style="color:var(--danger)">${t.errs} 失败</span>`:''}</div></div>
+      <div class="dkpi"><div class="v">${fmtK(t.tokens)}</div><div class="k">计费 Token（输入 ${fmtK(t.prompt)}）</div></div>
+      <div class="dkpi"><div class="v">${t.prompt?fmtPct(t.hitRate):'-'}</div><div class="k">缓存命中率</div></div>
+      <div class="dkpi"><div class="v">${fmtCredit(t.credit)}</div><div class="k">积分消耗</div></div>
+    </div>
+
+    <div class="grid2">
+      <div class="panel" id="ctxPanel"></div>
+      <div class="panel" id="tokPanel"></div>
+    </div>
+
+    <div class="panel" style="margin-bottom:12px">
+      <h3>上下文时间线 <span class="hint">每一步模型请求的上下文大小 · 点击柱查看明细</span></h3>
+      <div class="tl-wrap">
+        <div class="tl-chart" id="tlChart"></div>
+        <div class="tl-insp" id="tlInsp"></div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-bottom:12px" id="evoPanel"></div>
+
+    <div class="grid2">
+      <div class="panel" id="toolPanel"></div>
+      <div class="panel" id="filePanel"></div>
+    </div>
+
+    <div class="panel">
+      <h3>步骤明细 <span class="hint">共 ${s.steps.length} 步 · 点击行可定位时间线</span></h3>
+      <div class="tblwrap" id="tblWrap"></div>
+    </div>`;
+  el('backBtn').onclick = backOverview;
+  renderCtxPanel(); renderTokPanel(); renderTimeline(); renderEvo(); renderToolPanel(); renderFilePanel(); renderTable();
+}
+
+function renderCtxPanel(){
+  const s=cur, c=s._st.latestCtx, box=el('ctxPanel');
+  if(!c){ box.innerHTML='<h3>当前上下文组成</h3><div class="empty">该会话没有 context-usage 快照</div>'; return; }
+  const w = s.window || 0;
+  const used = c.total;
+  const denom = w || Math.max(used,1);
+  const rest = Math.max(0, w - used);
+  box.innerHTML = `<h3>当前上下文组成 <span class="hint">最新快照 · 基准 = 模型窗口</span></h3>
+    <div class="ctx-title"><span>已用 <b>${fmtInt(used)}</b>${w? ` / ${fmtInt(w)} (${(used/w*100).toFixed(1)}%)`:''}</span><span>${fmtTime(c.ts)}</span></div>
+    <div class="stackbar" style="height:30px">${stackHTML(c, denom)}${rest?`<div class="free" style="width:${(rest/denom*100).toFixed(3)}%;background:rgba(255,255,255,.035)" data-k="free" data-v="${rest}"></div>`:''}</div>
+    <div class="clist">${CATS.map(([k,name])=>{
+      const v=c[k]||0;
+      return `<div class="crow"><i style="background:${CAT_COLOR[k]}"></i><span class="nm">${name}</span><span class="bar"><span style="width:${(v/denom*100).toFixed(2)}%;background:${CAT_COLOR[k]}"></span></span><span class="val">${fmtInt(v)} · ${(v/denom*100).toFixed(1)}%</span></div>`;
+    }).join('')}
+    ${rest?`<div class="crow"><i style="background:rgba(255,255,255,.15)"></i><span class="nm">剩余窗口</span><span class="bar"><span style="width:${(rest/denom*100).toFixed(2)}%;background:rgba(255,255,255,.18)"></span></span><span class="val">${fmtInt(rest)} · ${(rest/denom*100).toFixed(1)}%</span></div>`:''}
+    </div>
+    <div style="color:var(--muted);font-size:11px;margin-top:8px">官方 context-usage 快照：确认的构成只有这 5 类；工具调用 / 推理 / 回答文本计入“对话”类，无法再拆。</div>`;
+  box.querySelectorAll('.stackbar>div').forEach(dv=>{
+    const k=dv.dataset.k, v=+dv.dataset.v;
+    const name = (CATS.find(([kk])=>kk===k)||[])[1] || '剩余窗口';
+    dv.addEventListener('mousemove', ev=>showTip(`<b>${name}</b>\n${fmtInt(v)} tokens · 占窗口 ${(v/denom*100).toFixed(1)}%`, ev));
+    dv.addEventListener('mouseleave', hideTip);
+  });
+}
+
+function renderTokPanel(){
+  const s=cur, t=s._st, box=el('tokPanel');
+  const miss = Math.max(0, t.prompt - t.hit);
+  const think = Math.min(t.think||0, t.comp||0), ans = Math.max(0, (t.comp||0) - think);
+  const tot = t.hit+miss+think+ans;
+  const parts = [
+    ['缓存命中输入', TOK.hit, t.hit, tot? t.hit/tot:0],
+    ['未命中输入', TOK.miss, miss, tot? miss/tot:0],
+    ['推理输出', TOK.think, think, tot? think/tot:0],
+    ['回答输出', TOK.ans, ans, tot? ans/tot:0],
+  ];
+  box.innerHTML = `<h3>Token 统计 <span class="hint">全生命周期累计 · 共 ${fmtInt(tot)}</span></h3>
+    <div class="stackbar" style="height:30px">${parts.filter(p=>p[2]).map(p=>`<div style="width:${(p[3]*100).toFixed(3)}%;background:${p[1]}" data-n="${p[0]}" data-v="${p[2]}" data-p="${p[3]}"></div>`).join('')}</div>
+    <div class="clist">${parts.map(p=>`<div class="crow"><i style="background:${p[1]}"></i><span class="nm" style="width:92px">${p[0]}</span><span class="bar"><span style="width:${(p[3]*100).toFixed(2)}%;background:${p[1]}"></span></span><span class="val">${fmtK(p[2])} · ${(p[3]*100).toFixed(1)}%</span></div>`).join('')}
+    <div class="crow"><i style="background:#94a3b8"></i><span class="nm" style="width:92px">单步平均输入</span><span class="bar"><span style="width:0"></span></span><span class="val">${s.steps.length? fmtK(Math.round(t.prompt/s.steps.length)) : '-'} tok</span></div>
+    </div>
+    <div style="color:var(--muted);font-size:11px;margin-top:8px">计费口径：每次模型请求重复计入完整上下文，故累计远大于窗口大小。</div>`;
+  box.querySelectorAll('.stackbar>div').forEach(dv=>{
+    dv.addEventListener('mousemove', ev=>showTip(`<b>${dv.dataset.n}</b>\n${fmtInt(+dv.dataset.v)} tokens · ${(+dv.dataset.p*100).toFixed(1)}%`, ev));
+    dv.addEventListener('mouseleave', hideTip);
+  });
+}
+
+function stepDelta(s, i){ if(i<=0 || !s.steps[i-1]) return s.steps[i].prompt||0; return (s.steps[i].prompt||0) - (s.steps[i-1].prompt||0); }
+
+function renderTimeline(){
+  const s=cur, box=el('tlChart');
+  const steps=s.steps;
+  if(!steps.length){ box.innerHTML='<div class="empty">该会话没有逐步骤用量记录</div>'; el('tlInsp').innerHTML=''; return; }
+  const H=190, top=26, bot=20, bw=14, gap=5, padL=6, padR=10;
+  const n=steps.length;
+  const W = Math.max(box.clientWidth||620, padL+padR+n*(bw+gap));
+  const plotH = H-top-bot;
+  const deltas = steps.map((x,i)=>stepDelta(s,i));
+  let maxV, minV;
+  if(tlMode==='total'){ maxV=Math.max(...steps.map(x=>x.prompt||0),1); minV=0; }
+  else { maxV=Math.max(...deltas, 1); minV=Math.min(...deltas, 0); }
+  const span=(maxV-minV)||1;
+  const y = v => top + plotH*(1-(v-minV)/span);
+  const y0 = y(0);
+  const hasCtx = s.ctx && s.ctx.length>1 && s.ctx[0].total>0 && s.ctx[s.ctx.length-1].total>0;
+
+  let bars='', hits='', marks='', labels='';
+  for(let i=0;i<n;i++){
+    const x = padL + i*(bw+gap);
+    const st = steps[i];
+    const v = tlMode==='total' ? (st.prompt||0) : deltas[i];
+    const yv = y(v);
+    const topY = Math.min(yv, y0), h = Math.max(1.5, Math.abs(yv - y0));
+    let fill;
+    if(tlMode==='total') fill = st.kind==='answer' ? TOK.ans : '#6d8bff';
+    else fill = v>=0 ? '#7c9cff' : '#f87171';
+    if(st.ok===false) fill='#f87171';
+    const cls = 'tl-bar'+(i===selIdx?' sel':'');
+    const opa = i===selIdx? 1 : 0.86;
+    bars += `<rect class="${cls}" x="${x}" y="${topY.toFixed(1)}" width="${bw}" height="${h.toFixed(1)}" rx="2.5" fill="${fill}" opacity="${opa}"></rect>`;
+    hits += `<rect class="tl-hit" data-i="${i}" x="${x-gap/2}" y="0" width="${bw+gap}" height="${H-8}" fill="transparent"></rect>`;
+    if(i===selIdx) bars += `<rect x="${x-1}" y="${topY.toFixed(1)}" width="${bw+2}" height="${h.toFixed(1)}" rx="3" fill="none" stroke="#fff" stroke-width="1.2" opacity=".85" pointer-events="none"></rect>`;
+    // markers: compaction guess & model switch
+    if(tlMode==='total' && i>0 && deltas[i] < -2000){
+      marks += `<path d="M${x+bw/2-4},${top-13} L${x+bw/2+4},${top-13} L${x+bw/2},${top-5} Z" fill="#f87171"><title>疑似压缩/裁剪：Δ ${fmtInt(deltas[i])}</title></path>`;
+    }
+    if(i>0 && (st.model||'') !== (steps[i-1].model||'')){
+      marks += `<rect x="${x+bw/2-3}" y="${top-14}" width="6" height="6" transform="rotate(45 ${x+bw/2} ${top-11})" fill="#fbbf24"><title>切换模型：${esc(steps[i-1].model||'?')} → ${esc(st.model||'?')}</title></rect>`;
+    }
+    if(i%Math.max(1, Math.ceil(n/14))===0){
+      labels += `<text x="${x+bw/2}" y="${H-5}" font-size="10" fill="#8ea3c4" text-anchor="middle">#${i+1}</text>`;
+    }
+  }
+  let grid='';
+  const ticks=3;
+  for(let k=0;k<=ticks;k++){
+    const v = minV + span*k/ticks; const yy=y(v);
+    grid += `<line x1="${padL}" x2="${W-padR}" y1="${yy}" y2="${yy}" stroke="rgba(255,255,255,.06)"></line>
+             <text x="${padL}" y="${yy-3}" font-size="10" fill="#8ea3c4">${fmtK(v)}</text>`;
+  }
+  const svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block">
+    ${grid}${y0>=top&&y0<=H-bot?`<line x1="${padL}" x2="${W-padR}" y1="${y0}" y2="${y0}" stroke="rgba(255,255,255,.18)"></line>`:''}
+    ${bars}${marks}${hits}${labels}
+  </svg>
+  <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
+    <div class="seg" id="tlSeg">
+      <button data-m="total" class="${tlMode==='total'?'active':''}">累计上下文 (Total)</button>
+      <button data-m="delta" class="${tlMode==='delta'?'active':''}">每步变化 (Delta)</button>
+    </div>
+    <span style="font-size:11px;color:var(--muted)"><span style="color:#6d8bff">■</span> 工具步骤　<span style="color:#34d399">■</span> 回答步骤　<span style="color:#f87171">▼</span> 疑似压缩　<span style="color:#fbbf24">◆</span> 切换模型　<span style="color:var(--danger)">■</span> 工具失败</span>
+  </div>`;
+  box.innerHTML = svg;
+
+  el('tlSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{ tlMode=b.dataset.m; renderTimeline(); });
+  box.querySelectorAll('.tl-hit').forEach(h=>{
+    h.addEventListener('mousemove', ev=>{
+      const i=+h.dataset.i, st=steps[i], d=stepDelta(s,i);
+      showTip(`<b>#${i+1} ${st.kind==='answer'?'回答':esc(st.tool)}</b> · 轮 ${st.turn||'-'} · ${fmtTime(st.ts)}\n上下文 <b>${fmtInt(st.prompt)}</b> (Δ ${d>=0?'+':''}${fmtInt(d)})\n输出 ${fmtInt(st.comp)}（推理 ${fmtInt(st.think)}）· 缓存命中 ${st.prompt? (st.hit/st.prompt*100).toFixed(1):0}%\n耗时 ${fmtDur(st.dur)} · 积分 ${fmtCredit(st.credit)}${st.ok===false?'\n<span style="color:#fca5a5">失败</span>':''}`, ev);
+    });
+    h.addEventListener('mouseleave', hideTip);
+    h.addEventListener('click', ()=>{ selIdx=+h.dataset.i; renderTimeline(); renderInspector(); highlightRow(); });
+  });
+  renderInspector();
+}
+
+function renderInspector(){
+  const s=cur, i=selIdx, st=s.steps[i], box=el('tlInsp');
+  if(!st){ box.innerHTML=''; return; }
+  const prev = i>0? s.steps[i-1].prompt : 0;
+  const d = i>0? (st.prompt-prev) : st.prompt;
+  const errBadge = st.ok===false? '<span class="badge err">失败</span>' : (st.kind==='answer'? '<span class="badge">回答</span>' : '<span class="badge">工具</span>');
+  box.innerHTML = `<div class="ititle"><span>步骤 #${i+1} · 轮 ${st.turn||'-'}</span>${errBadge}</div>
+    <div class="kv">
+      <span class="k">时间</span><span class="v">${fmtTime(st.ts)}</span>
+      <span class="k">步骤</span><span class="v">${st.kind==='answer'?'模型回答':esc(st.tool)}</span>
+      <span class="k">上下文</span><span class="v">${fmtInt(st.prompt)}（Δ ${d>=0?'+':''}${fmtInt(d)}）</span>
+      <span class="k">输出</span><span class="v">${fmtInt(st.comp)}（推理 ${fmtInt(st.think)}）</span>
+      <span class="k">缓存命中</span><span class="v">${fmtInt(st.hit)} · ${st.prompt? (st.hit/st.prompt*100).toFixed(1):'0.0'}%</span>
+      <span class="k">耗时</span><span class="v">${fmtDur(st.dur)}${st.ttft? '（首字 '+fmtDur(st.ttft)+'）':''}</span>
+      <span class="k">积分</span><span class="v">${fmtCredit(st.credit)}</span>
+      <span class="k">模型</span><span class="v">${esc(st.model||'未知')}</span>
+    </div>
+    <div class="desc">${esc(st.detail||'（无摘要）')}</div>`;
+}
+
+function renderEvo(){
+  const s=cur, box=el('evoPanel');
+  const ctx=s.ctx||[];
+  if(!ctx.length){ box.innerHTML='<h3>上下文演化</h3><div class="empty">该会话没有 context-usage 快照</div>'; return; }
+  const max = Math.max(1, ...ctx.map(c=>c.total));
+  const denom = Math.max(1, s.window||max);
+  const cols = ctx.map((c,ci)=>{
+    let inner='';
+    for(const [k] of CATS){ const v=c[k]||0; if(!v) continue; inner += `<div style="height:${(v/denom*100).toFixed(2)}%;background:${CAT_COLOR[k]}"></div>`; }
+    return `<div class="evo-col" data-i="${ci}" title=""><div class="evo-stack">${inner}</div></div>`;
+  }).join('');
+  box.innerHTML = `<h3>上下文组成演化 <span class="hint">共 ${ctx.length} 次快照 · 柱高为占窗口比例 · 悬停查看</span></h3>
+    <div class="evo-bars">${cols}</div>
+    <div class="legend">${CATS.map(([k,name])=>`<span><i style="background:${CAT_COLOR[k]}"></i>${name}</span>`).join('')}</div>`;
+  box.querySelectorAll('.evo-col').forEach(cv=>{
+    const c = ctx[+cv.dataset.i];
+    cv.addEventListener('mousemove', ev=>{
+      showTip(`<b>${fmtTime(c.ts)}</b>\n总计 ${fmtInt(c.total)}${s.window? ' / '+fmtK(s.window)+' ('+(c.total/s.window*100).toFixed(1)+'%)':''}\n` + CATS.map(([k,name])=>`${name} ${fmtInt(c[k]||0)}`).join('\n'), ev);
+    });
+    cv.addEventListener('mouseleave', hideTip);
+  });
+  // styles for evo bars injected once
+  if(!document.getElementById('evoStyle')){
+    const st=document.createElement('style'); st.id='evoStyle';
+    st.textContent = `.evo-bars{display:flex;gap:2px;height:120px;align-items:flex-end;border-bottom:1px solid var(--line);padding-bottom:0}
+      .evo-col{flex:0 1 56px;min-width:2px;height:100%;display:flex;align-items:flex-end;cursor:default}
+      .evo-col:hover{filter:brightness(1.3)}
+      .evo-stack{width:100%;display:flex;flex-direction:column-reverse;border-radius:2px 2px 0 0;overflow:hidden}
+      .evo-stack>div{width:100%}`;
+    document.head.appendChild(st);
+  }
+}
+
+function renderToolPanel(){
+  const s=cur, t=s._st, box=el('toolPanel');
+  const tools = Object.entries(t.toolCnt).sort((a,b)=>b[1]-a[1]);
+  const skills = Object.entries(t.skills);
+  let h = '<h3>工具调用 <span class="hint">共 '+fmtInt(t.tools)+' 次'+(t.errs?' · '+t.errs+' 失败':'')+'</span></h3>';
+  h += tools.length? '<div class="blist" style="max-height:220px;overflow:auto">'+tools.map(([nm,v])=>`<div class="brow"><span class="nm" title="${esc(nm)}">${esc(nm)}</span><span class="bar"><span style="width:${(v/tools[0][1]*100).toFixed(1)}%"></span></span><span class="val">${fmtInt(v)}</span></div>`).join('')+'</div>' : '<div class="empty">无工具调用记录</div>';
+  h += '<div class="sec-title">技能加载（Skill 工具显式调用）</div>';
+  h += skills.length? '<div class="chips">'+skills.map(([nm,v])=>`<span class="tag2">${esc(nm)} ×${v}</span>`).join('')+'</div>' : '<div style="color:var(--muted);font-size:11.5px">无显式 Skill 调用；技能注入量见“当前上下文组成”的 skills 类</div>';
+  box.innerHTML = h;
+}
+
+function renderFilePanel(){
+  const s=cur, t=s._st, box=el('filePanel');
+  const files = Object.entries(t.files).sort((a,b)=>(b[1].read+b[1].edit)-(a[1].read+a[1].edit));
+  const progs = Object.entries(t.progs).sort((a,b)=>b[1]-a[1]);
+  let h = '<h3>文件活动 <span class="hint">读 / 写 / 改 · '+fmtInt(files.length)+' 个文件</span></h3>';
+  h += files.length? '<div class="flist">'+files.slice(0,60).map(([p,e])=>{
+    const tag = e.edit? `改${e.edit}` : (e.read? `读${e.read}`:'其他');
+    const seg=p.replace(/\/+$/,'').split('/'); const short=seg.slice(-2).join('/');
+    return `<div class="frow"><span class="tag">${tag}</span><span class="p" title="${esc(p)}">${esc(short)}</span><span class="c"></span></div>`;
+  }).join('')+'</div>' : '<div class="empty">无文件读写记录</div>';
+  h += `<div class="sec-title">命令执行（Bash）· 共 ${fmtInt(Object.values(t.progs).reduce((a,b)=>a+b,0))} 次</div>`;
+  h += progs.length? '<div class="chips">'+progs.slice(0,18).map(([nm,v])=>`<span class="tag2" style="background:rgba(52,211,153,.12);border-color:rgba(52,211,153,.3);color:#6ee7b7">${esc(nm)} ×${v}</span>`).join('')+'</div>' : '<div style="color:var(--muted);font-size:11.5px">无 Bash 调用</div>';
+  box.innerHTML = h;
+  box.querySelectorAll('.frow').forEach(r=>{
+    const p=r.querySelector('.p').title;
+    r.addEventListener('mousemove', ev=>showTip(`<b>${esc(p)}</b>`, ev));
+    r.addEventListener('mouseleave', hideTip);
+  });
+}
+
+function renderTable(){
+  const s=cur, wrap=el('tblWrap');
+  if(!s.steps.length){ wrap.innerHTML='<div class="empty">无步骤记录</div>'; return; }
+  let rows='';
+  for(let i=0;i<s.steps.length;i++){
+    const x=s.steps[i], d=stepDelta(s,i);
+    const status = x.ok===false? '<span class="err-dot" title="'+esc(x.err||'失败')+'"></span>' : (x.ok===null? '<span style="color:var(--muted)">–</span>' : '<span class="ok-dot"></span>');
+    rows += `<tr class="row${i===selIdx?' sel':''}" data-i="${i}">
+      <td>${i+1}</td><td>${fmtTime(x.ts)}</td><td>${x.turn||'-'}</td>
+      <td>${x.kind==='answer'?'回答':esc(x.tool)}</td>
+      <td class="det" title="${esc(x.detail)}">${esc(x.detail||'')}</td>
+      <td class="num">${fmtInt(x.prompt)}</td>
+      <td class="num">${d>=0?'+':''}${fmtInt(d)}</td>
+      <td class="num">${fmtInt(x.comp)}</td>
+      <td class="num">${x.prompt? (x.hit/x.prompt*100).toFixed(0)+'%':'-'}</td>
+      <td class="num">${fmtDur(x.dur)}</td>
+      <td class="num">${fmtCredit(x.credit)}</td>
+      <td>${status}</td></tr>`;
+  }
+  wrap.innerHTML = `<table class="steps"><thead><tr>
+    <th>#</th><th>时间</th><th>轮</th><th>类型</th><th>工具 / 摘要</th><th class="num">输入</th><th class="num">Δ</th><th class="num">输出</th><th class="num">命中</th><th class="num">耗时</th><th class="num">积分</th><th>状态</th>
+  </tr></thead><tbody>${rows}</tbody></table>`;
+  wrap.querySelectorAll('tr.row').forEach(tr=>{
+    tr.onclick = ()=>{ selIdx = +tr.dataset.i; renderTimeline(); highlightRow(); };
+  });
+}
+function highlightRow(){
+  const wrap = el('tblWrap'); if(!wrap) return;
+  wrap.querySelectorAll('tr.row').forEach(tr=>tr.classList.toggle('sel', +tr.dataset.i===selIdx));
+  const sel = wrap.querySelector('tr.row.sel'); if(sel) sel.scrollIntoView({block:'nearest'});
+}
+
+/* ---------- wire up ---------- */
+function refreshOverview(){
+  renderKPIs(); renderDaily(); renderHeatmap(); renderTimePanel(); renderCompOverview(); renderModels(); renderToolsTop(); renderCards();
+}
+el('rangeSeg').querySelectorAll('button').forEach(b=>{
+  b.onclick = ()=>{
+    RANGE = b.dataset.r;
+    el('rangeSeg').querySelectorAll('button').forEach(x=>x.classList.toggle('active', x===b));
+    refreshOverview();
+  };
+});
+el('search').addEventListener('input', renderCards);
+el('sortSel').addEventListener('change', renderCards);
+
+el('genTime').textContent = (LIVE? '实时快照 ' : '生成于 ') + fmtTime(DATA.generatedAt);
+if(LIVE) el('liveBadge').style.display = '';
+el('reloadBtn').onclick = ()=>location.reload();
+if(DATA.stats){
+  const st = DATA.stats;
+  const notes = [];
+  if(st.sessionsWithoutUsage) notes.push(`${st.sessionsWithoutUsage} 个会话日志没有用量字段（旧格式或未记录 rawUsage），只保留会话卡片不计量`);
+  if(st.parseFailed) notes.push(`${st.parseFailed} 个日志解析失败`);
+  if(notes.length){ const wb=el('warnbox'); wb.style.display='block'; wb.textContent = '提示：' + notes.join('；'); }
+}
+refreshOverview();
+</script>
+</body>
+</html>
